@@ -15,7 +15,10 @@ import sys
 import tempfile
 import time
 
-BASELINE = 'a61a72bc683db159a13fd08a14921f781cf7c2685a7c9ec193bcae075db2612d'
+PROFILES = {
+    'a61a72bc683db159a13fd08a14921f781cf7c2685a7c9ec193bcae075db2612d': 'roon-2.74-build-1712',
+    '22ec802699bddc942f4b53bd7e72103fb710af289c83c0760ba96c057913b94f': 'roon-2.74-build-1716',
+}
 
 
 def sha(path):
@@ -89,17 +92,17 @@ def install(target, candidate, report_path, backup, apply=False):
         raise ValueError('Candidate must be an offline output, not the installed DLL')
     report = json.loads(regular(report_path).read_text())
     candidate_hash = sha(candidate)
-    if (report.get('adapter') != 'roon-2.74-build-1712' or
-            report.get('baselineSHA256') != BASELINE or
+    baseline = report.get('baselineSHA256')
+    if (baseline not in PROFILES or report.get('adapter') != PROFILES[baseline] or
             report.get('patchedSHA256') != candidate_hash or
             report.get('externalRuntimeDependency') is not False or
             report.get('sourceId') != 'RoonUserReview' or
             report.get('unrelatedMethodBodiesVerified', 0) < 1):
         raise ValueError('Candidate report does not describe the supported, locally built patch')
-    if sha(target) != BASELINE:
+    if sha(target) != baseline:
         raise ValueError('Target is not the exact stock supported build; do not overwrite an unknown update/patch')
     result = {'operation': 'install', 'dry_run': not apply, 'database_writes': 0,
-              'original_sha256': BASELINE, 'candidate_sha256': candidate_hash}
+              'original_sha256': baseline, 'candidate_sha256': candidate_hash}
     if not apply:
         return result
     require_local_macos(target)
@@ -113,20 +116,20 @@ def install(target, candidate, report_path, backup, apply=False):
     if hashlib.sha256(payload).hexdigest() != candidate_hash:
         raise RuntimeError('Candidate changed during preflight')
     original = target.read_bytes()
-    if hashlib.sha256(original).hexdigest() != BASELINE:
+    if hashlib.sha256(original).hexdigest() != baseline:
         raise RuntimeError('Target changed during preflight')
     with (backup / 'original.dll').open('xb') as output:
         output.write(original)
         output.flush()
         os.fsync(output.fileno())
-    if sha(backup / 'original.dll') != BASELINE:
+    if sha(backup / 'original.dll') != baseline:
         raise RuntimeError('Original DLL backup verification failed')
-    journal = {'schema': 1, 'baseline_sha256': BASELINE, 'patched_sha256': candidate_hash}
+    journal = {'schema': 1, 'baseline_sha256': baseline, 'patched_sha256': candidate_hash}
     with (backup / 'install.json').open('x') as output:
         json.dump(journal, output, indent=2)
         output.flush()
         os.fsync(output.fileno())
-    atomic_replace(target, payload, BASELINE)
+    atomic_replace(target, payload, baseline)
     result['backup'] = str(backup)
     return result
 
@@ -136,7 +139,8 @@ def restore(target, backup, apply=False):
     backup = Path(backup)
     original = regular(backup / 'original.dll')
     journal = json.loads(regular(backup / 'install.json').read_text())
-    if journal.get('schema') != 1 or journal.get('baseline_sha256') != BASELINE or sha(original) != BASELINE:
+    baseline = journal.get('baseline_sha256')
+    if journal.get('schema') != 1 or baseline not in PROFILES or sha(original) != baseline:
         raise ValueError('Backup is not the exact supported original assembly')
     current = sha(target)
     if current != journal.get('patched_sha256'):
@@ -145,10 +149,10 @@ def restore(target, backup, apply=False):
         require_local_macos(target)
         stopped()
         payload = original.read_bytes()
-        if hashlib.sha256(payload).hexdigest() != BASELINE:
+        if hashlib.sha256(payload).hexdigest() != baseline:
             raise RuntimeError('Backup changed during preflight')
         atomic_replace(target, payload, current)
-    return {'operation': 'restore', 'dry_run': not apply, 'database_writes': 0, 'restored_sha256': BASELINE}
+    return {'operation': 'restore', 'dry_run': not apply, 'database_writes': 0, 'restored_sha256': baseline}
 
 
 def main():

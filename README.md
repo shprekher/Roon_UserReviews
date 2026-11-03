@@ -10,7 +10,7 @@ Version **0.1.0** · Apache-2.0 · macOS only · experimental
 
 Repository: [https://github.com/shprekher/Roon\_UserReviews](https://github.com/shprekher/Roon_UserReviews)
 
-> **Read this first.** This is an unofficial experiment. Roon Labs didn't make it. It works by editing one of Roon's own program files. It currently supports **one exact Roon build** (2.74, build 1712, on macOS), and a Roon update can break it without warning.
+> **Read this first.** This is an unofficial experiment. Roon Labs didn't make it. It works by editing one of Roon's own program files. Current source supports **two exact Roon builds** (2.74, builds 1712 and 1716, on macOS), and a Roon update can break it without warning. The tagged **v0.1.0 release remains build-1712-only**.
 
 > At the moment it's **source-only**: you compile it yourself, and there's no one-click installer. A packaged installer is planned but not built or tested yet. Take this on only if you're comfortable in a terminal, will make a backup first, and accept that it might not work on your machine. You can ask Codex, Claude Code or OpenCode to help follow these build instructions on a supported Mac.
 
@@ -88,17 +88,17 @@ flowchart TD
     J --> K["User starts Roon normally"]
 ```
 
-The patcher targets **one verified Roon build** and refuses an unknown or already-modified input DLL. The installation script also verifies the target and patch report, requires an explicit opt-in, and provides a restoration procedure using the saved original file. It operates locally on the Core Mac; **network discovery or remote installation is not part of this source-based workflow**.
+The patcher selects an exact-build profile by the original DLL hash and refuses unknown or already-modified inputs. The installation script verifies the matching target and patch report, requires an explicit opt-in, and restores only the saved original for that build. It operates locally on the Core Mac; **network discovery or remote installation is not part of this source-based workflow**.
 
 **Update compatibility:** the approach depends on private Roon methods, including compiler-generated implementation details. A small Roon update may change these even if album reviews look unchanged. Every new build requires separate inspection and testing; an old patched DLL must never be installed over a newer Roon version.
 
 ## Will it work on my setup?
 
-One Core build and one macOS install have actually been tested.
+Two Core builds have been tested on the maintainer's macOS installation. Build 1716 has partial live acceptance, described below.
 
 | Component | Status |
 | --- | --- |
-| Roon Server | **2.74, build 1712** only (exact file hash below) |
+| Roon Server | **2.74, builds 1712 and 1716**, exact hashes below; 1716 live acceptance is partial |
 | Core operating system | **macOS 26.5.2, build 25F84** (the one install tested) |
 | Clients | Native protocol checks passed; iPad and Android phone tested |
 | Windows client → Mac Core | Expected to work, not tested |
@@ -106,11 +106,27 @@ One Core build and one macOS install have actually been tested.
 | Build tools | .NET SDK **10.0.402**; Python **3.9+** (standard library only) |
 
 
-The patcher refuses to touch any `Roon.Broker.Core.dll` whose SHA-256 isn't exactly:
+The patcher accepts only these exact stock `Roon.Broker.Core.dll` hashes. Build 1712:
 
 ```
 a61a72bc683db159a13fd08a14921f781cf7c2685a7c9ec193bcae075db2612d
 ```
+
+Build 1716:
+
+```text
+22ec802699bddc942f4b53bd7e72103fb710af289c83c0760ba96c057913b94f
+```
+
+Build 1716 was installed and restarted successfully on 2026-11-04 using unchanged
+runtime source: 50 offline bridge assertions passed, 46,907 unrelated method bodies
+were preserved, and 13 native album checks passed for exact text and explicit source
+selection. The native **User review.** label and existing online-review text and
+attribution were verified. Full-library verification was stopped at the maintainer's
+request after a stale historical album ID blocked the original batch; **a complete
+build-1716 library pass and fresh GUI acceptance are not claimed**. No project
+database writes occurred. The v0.1.0 tag/assets have not been replaced; use current
+source for build 1716.
 
 If your Roon is a different build, the patcher refuses to touch it. That refusal is deliberate as other builds are not tested.
 

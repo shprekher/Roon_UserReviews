@@ -33,13 +33,14 @@ Callback invocation is outside the merge catch to avoid calling a client twice.
 
 ## Build-time transformation
 
-The patcher accepts a single pinned original assembly hash. It transplants the
+The current patcher accepts two separately pinned original assembly hashes
+(builds 1712 and 1716); unknown and already-patched inputs are refused. It transplants the
 small original helper into that assembly and inserts calls in two known methods.
 It verifies unrelated method-body fingerprints before emitting a new offline
 file and integrity report. No proprietary implementation is distributed here;
 the user's resulting patched DLL remains private.
 
-The original runtime source is retained byte-for-byte. A local release rebuild
+The original runtime source is retained byte-for-byte. A local build-1712 release rebuild
 produced exactly the same patched DLL hash as the previously deployed v5.2:
 
 ```text

@@ -9,9 +9,13 @@ if(args.Length!=3)throw new ArgumentException("Usage: Patcher ORIGINAL_CORE RUNT
 string original=Path.GetFullPath(args[0]),helper=Path.GetFullPath(args[1]),output=Path.GetFullPath(args[2]);
 if(output==original||output==helper||output.Split(Path.DirectorySeparatorChar).Any(p=>p.EndsWith(".app",StringComparison.OrdinalIgnoreCase))||output.StartsWith("/Volumes/",StringComparison.Ordinal))
     throw new IOException("Output must be a new local scratch file, not an application bundle, input, or mounted share");
-const string baseline="a61a72bc683db159a13fd08a14921f781cf7c2685a7c9ec193bcae075db2612d";
 string Hash(string path)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
-if(Hash(original)!=baseline)throw new Exception("Unsupported original Roon assembly: do not patch an unknown version or an already patched DLL");
+string baseline=Hash(original);
+string adapter=baseline switch {
+    "a61a72bc683db159a13fd08a14921f781cf7c2685a7c9ec193bcae075db2612d"=>"roon-2.74-build-1712",
+    "22ec802699bddc942f4b53bd7e72103fb710af289c83c0760ba96c057913b94f"=>"roon-2.74-build-1716",
+    _=>throw new Exception("Unsupported original Roon assembly: do not patch an unknown version or an already patched DLL"),
+};
 if(File.Exists(output)||File.Exists(output+".json"))throw new IOException("Output already exists");
 var resolver=new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(Path.GetDirectoryName(original)!);
@@ -22,10 +26,21 @@ if(source.Name.Name!="RoonReviews.Runtime"||source.MainModule.GetType("Roon.Revi
     throw new Exception("Expected a locally built RoonReviews.Runtime helper");
 if(target.Name.HasPublicKey)throw new Exception("Unexpected strong name");
 var module=target.MainModule;
+if(module.GetType("Roon.Reviews.RuntimeBridge")!=null)throw new Exception("Bridge already present");
 var library=module.GetType("Roon.Broker.Music.LibraryApi");
 var closure=library.NestedTypes.Single(t=>t.Name=="<>c__DisplayClass180_0");
 var request=closure.Methods.Single(m=>m.Name=="<GetLocalizedEntityText>b__0");
 var sources=library.Methods.Single(m=>m.Name=="get_SupportedMetadataContentSources");
+if(request.IsStatic || request.ReturnType.FullName!="System.Void" || request.Parameters.Count!=1 ||
+   request.Parameters[0].ParameterType.FullName!="Roon.Concurrency.ClientContext" || !request.HasBody ||
+   !sources.HasBody || sources.Body.Instructions.Count!=4 || sources.Body.Instructions[^1].OpCode!=OpCodes.Ret)
+    throw new Exception("Reviewed hook shape changed");
+foreach(var item in new[]{("selfid","System.Int64"),("blobtype","System.String"),
+    ("sourcePrefs","System.Collections.Generic.IList`1<System.String>"),
+    ("cb","Base.ResultCallback`1<Roon.Broker.Api.LocalizedDescriptionContainer>"),
+    ("<>4__this","Roon.Broker.Music.LibraryApi")})
+    if(closure.Fields.Single(f=>f.Name==item.Item1).FieldType.FullName!=item.Item2)
+        throw new Exception("Closure contract mismatch: "+item.Item1);
 var changed=new HashSet<string>{request.FullName,sources.FullName};
 var before=Fingerprint.All(module.Types).SelectMany(t=>t.Methods).Where(m=>m.HasBody&&!changed.Contains(m.FullName))
     .GroupBy(m=>m.FullName).ToDictionary(g=>g.Key,g=>g.Select(Fingerprint.Of).ToArray());
@@ -51,7 +66,7 @@ Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 stream.Position=0;
 using(var file=new FileStream(output,FileMode.CreateNew))stream.CopyTo(file);
 var report=new {
-    adapter="roon-2.74-build-1712",baselineSHA256=baseline,patchedSHA256=Hash(output),
+    adapter,baselineSHA256=baseline,patchedSHA256=Hash(output),
     unrelatedMethodBodiesVerified=before.Values.Sum(a=>a.Length),modifiedMethods=changed,
     sourceId="RoonUserReview",sourceFile="user_review.txt",defaultPolicy="online-first",
     scope="Architecture A: track-folder user_review.txt; zero registration or overlay access",externalRuntimeDependency=false,

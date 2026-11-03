@@ -7,7 +7,7 @@ procedure; the new public local helper has synthetic tests only.
 
 ## Before changing anything
 
-- Check Roon 2.74 build 1712, macOS compatibility, and the original assembly hash.
+- Check Roon 2.74 build 1712 or 1716, macOS compatibility, and the exact original hash in the current README. The v0.1.0 tag remains build-1712-only.
 - Back up Roon using its official backup feature and preserve the original
   application separately. Keep backups private and accessible without Roon.
 - Fully quit all Roon components; the helper refuses active known processes.

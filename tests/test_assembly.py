@@ -27,7 +27,7 @@ class AssemblySafetyTests(unittest.TestCase):
             'patchedSHA256': assembly.sha(self.candidate), 'externalRuntimeDependency': False,
             'sourceId': 'RoonUserReview', 'unrelatedMethodBodiesVerified': 1}))
         self.backup = self.root / 'backup'
-        self.basepatch = patch.object(assembly, 'BASELINE', self.baseline)
+        self.basepatch = patch.object(assembly, 'PROFILES', {self.baseline: 'roon-2.74-build-1712'})
         self.basepatch.start()
 
     def tearDown(self):
@@ -46,6 +46,17 @@ class AssemblySafetyTests(unittest.TestCase):
     def test_unknown_version_refused(self):
         self.target.write_bytes(b'new Roon version')
         with self.assertRaises(ValueError): self.install()
+
+    def test_build_1716_profile(self):
+        report = json.loads(self.report.read_text())
+        report['adapter'] = 'roon-2.74-build-1716'
+        self.report.write_text(json.dumps(report))
+        with patch.object(assembly, 'PROFILES', {self.baseline: 'roon-2.74-build-1716'}):
+            self.assertTrue(self.install()['dry_run'])
+
+    def test_cross_build_report_refused(self):
+        with patch.object(assembly, 'PROFILES', {self.baseline: 'roon-2.74-build-1716'}):
+            with self.assertRaises(ValueError): self.install()
 
     def test_tampered_candidate_refused(self):
         self.candidate.write_bytes(b'modified')
